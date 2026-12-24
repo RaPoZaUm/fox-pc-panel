@@ -10,6 +10,7 @@
   /* Colours come from the plush foxes on the shelf above the PC. */
   :root { --bg:#20140e; --line:#3b281d; --text:#fbeedb; --dim:#bfa48c; --fur:#ee7a35; --cream:#fbeedb; --dark:#2b1a14;
           --cpu:#f08a45; --gpu:#93bbd1; --hot:#ff5449; --u:min(1vw,2vh); }
+  html { background:var(--bg); }
   * { box-sizing:border-box; margin:0; }
   body { background:var(--bg); color:var(--text); height:100dvh; overflow:hidden; font-family:Roboto,"Segoe UI",sans-serif;
          font-variant-numeric:tabular-nums; display:grid; grid-template:auto 1fr / minmax(0,1fr); user-select:none; }
@@ -21,6 +22,11 @@
   header span { margin-right:.4em; }
   #game { display:none; gap:calc(4*var(--u)); }
   .playing #game { display:flex; } .playing #idle { display:none; }
+  #summary { display:none; gap:calc(4*var(--u)); }
+  .ended:not(.playing) #summary { display:flex; } .ended:not(.playing) #idle { display:none; }
+  #sumName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #net span:not(:first-child) { margin-left:.6em; } .stale #net, .stale #weather { display:none; }
+  #weather { margin-right:1em; }
   #gameName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 
   main { display:grid; grid-template-columns:1fr 1fr; min-height:0; }
@@ -43,23 +49,71 @@
   .shelf { position:absolute; inset:auto 0 0; height:calc(16.6*var(--u)); display:flex; align-items:flex-end; justify-content:space-between;
            padding:0 calc(4*var(--u)) calc(1.2*var(--u)); }
   .shelf::after { content:""; position:absolute; inset:auto 0 0; height:calc(1.2*var(--u)); background:#e9dccb; }
+  .shelf svg { z-index:1; } .shelf::after { z-index:2; }
   .shelf svg { height:calc(15*var(--u)); overflow:visible; }
+  .shelf svg.scene { position:absolute; inset:0; width:100%; height:100%; z-index:0; overflow:hidden; }
   .shelf svg.small { height:calc(10.8*var(--u)); }
 
   /* Fox moods */
   .shut, .zzz, .sweat, .phones { display:none; }
   .asleep .open, .content .open { display:none; }
   .asleep .shut, .content .shut, .asleep .zzz, .toasty .sweat { display:inline; }
-  .playing .phones { display:inline; }
+  .playing .phones { display:inline; animation:drop .7s ease-out; }
   .toasty .blush { fill:var(--hot); opacity:.75; }
-  .open { transform-box:fill-box; transform-origin:center; animation:blink 6s infinite; }
-  .gpu .open { animation-delay:-2.5s; }
-  .zzz { animation:drift 3s ease-in-out infinite; }
+  /* Nothing here moves all the time: even one endless animation keeps the phone's processor five times busier. */
+  .open { transform-box:fill-box; transform-origin:center; }
+  .blink .open { animation:blink .25s; }
+  body:not(.breath) .zzz text:last-child { visibility:hidden; }
   .sweat { animation:drip 1.4s ease-in infinite; }
-  @keyframes blink { 0%,96%,100% { transform:none; } 98% { transform:scaleY(.1); } }
-  @keyframes drift { 0% { opacity:0; transform:translateY(8px); } 50% { opacity:1; } 100% { opacity:0; transform:translateY(-8px); } }
+  @keyframes blink { 50% { transform:scaleY(.1); } }
   @keyframes drip { 0% { opacity:1; transform:none; } 100% { opacity:0; transform:translateY(22px); } }
-  @media (prefers-reduced-motion:reduce) { .open, .zzz, .sweat { animation:none; } }
+
+  /* Little habits: one fox does one of these now and then. */
+  .arm, .hearts, .night-only { display:none; }
+  .ear { transform-origin:45px 50px; } .tail { transform-origin:108px 160px; }
+  .eyes { transition:transform .4s; } .head { transform-origin:80px 112px; transition:transform .5s; }
+  .twitch .ears > .ear { animation:twitch .5s 2; }
+  .swish .tail { animation:swish 1.2s ease-in-out 2; }
+  .left .eyes { transform:translateX(-7px); } .left .head { transform:rotate(-3deg); }
+  .right .eyes { transform:translateX(7px); } .right .head { transform:rotate(3deg); }
+  @keyframes twitch { 40% { transform:rotate(-14deg); } }
+  @keyframes swish { 30% { transform:rotate(9deg); } 70% { transform:rotate(-6deg); } }
+  @keyframes drop { 0% { transform:translateY(-60px); opacity:0; } 70% { transform:translateY(5px); opacity:1; } }
+
+  /* Games: a hop when it runs smoothly, a wince at a stutter. */
+  .shelf svg { transform-origin:50% 100%; }
+  .hop { animation:hop .5s ease-in-out 3; }
+  .wince { animation:shake .12s linear 6; }
+  @keyframes hop { 0%,100% { transform:none; } 15% { transform:scale(1.05,.94); } 50% { transform:translateY(-7%); } }
+  @keyframes shake { 25% { transform:translateX(-2%); } 75% { transform:translateX(2%); } }
+
+  /* Petting, and hello after unlocking */
+  .happy .hearts, .waving .arm { display:inline; }
+  .happy .hearts path { animation:float 1.6s ease-out both; }
+  .happy .hearts path:nth-child(2) { animation-delay:.25s; } .happy .hearts path:nth-child(3) { animation-delay:.5s; }
+  .waving { animation:stretch 1s ease-in-out; }
+  .arm { transform-origin:54px 135px; } .waving .arm { animation:wave .5s ease-in-out infinite alternate; }
+  @keyframes float { 0% { opacity:0; transform:translateY(20px) scale(.5); } 30% { opacity:1; } 100% { opacity:0; transform:translateY(-14px); } }
+  @keyframes stretch { 40% { transform:scale(.95,1.08); } }
+  @keyframes wave { from { transform:rotate(-10deg); } to { transform:rotate(14deg); } }
+
+  /* Closed eyes win over open ones, whatever the reason. The happy pumpkin and small fox always have theirs shut. */
+  .happy .open, .wince .open, .goodnight .open { display:none; }
+  .happy .shut, .wince .shut, .goodnight .shut, .goodnight .zzz { display:inline; }
+  .shelf .happy .zzz { display:none; }
+  .goodnight .shelf svg:not(.scene) { transform:scale(1.05,.88); transition:transform 1.2s; }
+  .goodnight .head { transform:translateY(12px) rotate(-5deg); transition-duration:1.2s; }
+  .goodnight section > :not(.shelf), .goodnight header { opacity:.15; transition:opacity 1.5s; }
+
+  /* Evening */
+  body::after { content:""; position:fixed; inset:0; background:#050816; opacity:0; pointer-events:none; transition:opacity 3s; z-index:5; }
+  .night::after { opacity:.38; }
+  .night .night-only { display:inline; }
+
+  /* Snow stays on the shelf, and stops while you play. */
+  .flake { fill:#fff; opacity:.75; }
+  .playing .flake { display:none; }
+  @media (prefers-reduced-motion:reduce) { *, ::after { animation:none !important; transition:none !important; } .flake, .hearts { display:none !important; } }
 
   .stale main, .stale #game, .stale .stat { opacity:.25; }
   @media (orientation:portrait) {
@@ -78,8 +132,15 @@
 </header>
 <header id="idle">
   <div class="stat"><span>RAM</span><b id="ram">--</b></div>
+  <div id="net"><span>↓</span><b id="down"></b><span>↑</span><b id="up"></b> <small>MB/s</small></div>
   <div id="link">Connecting…</div>
-  <div id="clock"></div>
+  <div><b id="weather"></b><i id="clock" style="font-style:normal"></i></div>
+</header>
+<header id="summary">
+  <div id="sumName"></div>
+  <div><b id="sumTime"></b></div>
+  <div><b id="sumFps"></b> <small>FPS avg</small></div>
+  <div><span>Peak</span><b id="sumTemps"></b></div>
 </header>
 <main>
   <section class="cpu">
@@ -101,30 +162,35 @@
   const $ = (id) => document.getElementById(id);
   const num = (v, d = 0) => (v == null ? '--' : v.toFixed(d));
   let last = 0;
+  const avg = {}; // smoothed load per fox
 
   // --- The foxes. Each is drawn from the same parts, with its own outfit.
   const pair = (s) => s + `<g transform="matrix(-1 0 0 1 160 0)">${s}</g>`;
-  const fox = ({ id = '', cls = '', fur = '#ee7a35', under = '', over = '' }) => `
+  const hearts = `<g class="hearts" fill="#ff7d8a">${[[152, 68], [172, 44], [152, 20]].map(([x, y]) => `<path d="M${x} ${y}c-5-9-17-4-13 5c2 5 8 9 13 13c5-4 11-8 13-13c4-9-8-14-13-5Z"/>`).join('')}</g>`;
+  const fox = ({ id = '', cls = '', fur = '#ee7a35', under = '', hat = '', over = '' }) => `
     <svg id="${id}" class="${cls}" viewBox="0 0 160 170">
-      <path d="M104 164C150 172 168 132 146 98C140 118 126 128 104 132Z" fill="${fur}"/>
-      <path d="M146 98C158 116 158 132 152 144C142 138 134 128 133 119C139 113 143 107 146 98Z" fill="#fbeedb"/>
+      <g class="tail"><path d="M104 164C150 172 168 132 146 98C140 118 126 128 104 132Z" fill="${fur}"/>
+      <path d="M146 98C158 116 158 132 152 144C142 138 134 128 133 119C139 113 143 107 146 98Z" fill="#fbeedb"/></g>
       <path d="M46 170C38 130 54 102 80 102C106 102 122 130 114 170Z" fill="${fur}"/>
       <ellipse cx="80" cy="148" rx="19" ry="24" fill="#fbeedb"/>
       ${under}
+      <g class="arm"><path d="M54 135Q28 134 10 116" fill="none" stroke="${fur}" stroke-width="17" stroke-linecap="round"/><circle cx="7" cy="112" r="10" fill="#2b1a14"/></g>
       ${pair('<ellipse cx="57" cy="163" rx="15" ry="8" fill="#2b1a14"/>')}
-      ${pair(`<path d="M24 66L19 14Q21 4 31 9L70 34Z" fill="${fur}"/><path d="M32 50L29 23L50 36Z" fill="#fbeedb"/>`)}
+      <g class="head"><g class="ears">${pair(`<g class="ear"><path d="M24 66L19 14Q21 4 31 9L70 34Z" fill="${fur}"/><path d="M32 50L29 23L50 36Z" fill="#fbeedb"/></g>`)}</g>
       <path d="M80 28C114 28 140 48 143 78C144 102 112 117 80 117C48 117 16 102 17 78C20 48 46 28 80 28Z" fill="${fur}"/>
       <path d="M17 79C30 60 64 62 80 86C96 62 130 60 143 79C143 102 112 117 80 117C48 117 17 102 17 79Z" fill="#fbeedb"/>
       ${pair('<circle class="blush" cx="35" cy="95" r="8" fill="#f4a58c" opacity=".6"/>')}
-      <g class="open">${pair('<circle cx="54" cy="83" r="6" fill="#2b1a14"/><circle cx="56" cy="81" r="2" fill="#fff"/>')}</g>
+      <g class="eyes"><g class="open">${pair('<circle cx="54" cy="83" r="6" fill="#2b1a14"/><circle cx="56" cy="81" r="2" fill="#fff"/>')}</g></g>
       <g class="shut" fill="none" stroke="#2b1a14" stroke-width="3.5" stroke-linecap="round">${pair('<path d="M46 83Q54 91 62 83"/>')}</g>
       <ellipse cx="80" cy="93" rx="7.5" ry="5.5" fill="#2b1a14"/>
       <path d="M71 102Q75.500 108 80 102Q84.500 108 89 102" fill="none" stroke="#2b1a14" stroke-width="2.500" stroke-linecap="round"/>
-      ${over}
+      ${hat}
       <g class="phones"><path d="M17 74C12 -2 148 -2 143 74" fill="none" stroke="#4d5560" stroke-width="8"/>
-        ${pair('<rect x="6" y="60" width="19" height="36" rx="9" fill="#77838f"/>')}</g>
+        ${pair('<rect x="6" y="60" width="19" height="36" rx="9" fill="#77838f"/>')}</g></g>
+      ${over}
       <path class="sweat" d="M136 34C144 46 146 50 146 54A9 9 0 0 1 128 54C128 50 130 46 136 34Z" fill="#a9d8ee"/>
       <g class="zzz" fill="#bfa48c" font-size="24" font-weight="700"><text x="146" y="42">z</text><text x="162" y="20" font-size="32">z</text></g>
+      ${hearts}
     </svg>`;
 
   const scarf = `<defs><pattern id="check" width="12" height="12" patternUnits="userSpaceOnUse">
@@ -134,20 +200,111 @@
     <path d="M32 36Q80 20 128 36L130 49Q80 34 30 49Z" fill="#8fb3c9"/>`;
   const ring = `<path d="M28 134Q80 112 132 134Q142 152 122 160Q80 172 38 160Q18 152 28 134Z" fill="#fff"/>
     <g fill="#4f86b8"><circle cx="40" cy="144" r="5"/><circle cx="60" cy="152" r="4"/><circle cx="80" cy="144" r="5"/><circle cx="101" cy="153" r="4"/><circle cx="120" cy="144" r="5"/></g>`;
-  const pumpkin = `<svg class="small" viewBox="0 0 190 170">
-    <path d="M86 40Q84 14 98 6L108 12Q100 22 106 40Z" fill="#b9a36c"/>
+  const pumpkin = (cls, hat = '', glow = '') => `<svg class="${cls}" viewBox="0 0 190 170">
+    ${hat ? '' : '<path d="M86 40Q84 14 98 6L108 12Q100 22 106 40Z" fill="#b9a36c"/>'}
     <path d="M34 62L26 10L78 40Z M156 62L164 10L112 40Z" fill="#8a4a2a"/><path d="M41 48L37 26L58 38Z M149 48L153 26L132 38Z" fill="#c98a62"/>
     <ellipse cx="95" cy="103" rx="88" ry="67" fill="#b5673c"/>
     <path d="M58 42Q24 100 58 164M132 42Q166 100 132 164" fill="none" stroke="#935029" stroke-width="4"/>
-    <path d="M95 134C50 112 40 92 52 78C66 64 88 72 95 86C102 72 124 64 138 78C150 92 140 112 95 134Z" fill="#e6d8bf"/>
+    <path d="M95 134C50 112 40 92 52 78C66 64 88 72 95 86C102 72 124 64 138 78C150 92 140 112 95 134Z" fill="${glow || '#e6d8bf'}"/>
     <g fill="none" stroke="#2b1a14" stroke-width="4" stroke-linecap="round"><path d="M62 88Q70 80 78 88M112 88Q120 80 128 88"/></g>
-    <path d="M87 100H103L95 109Z" fill="#2b1a14"/></svg>`;
+    <path d="M87 100H103L95 109Z" fill="#2b1a14"/>${hat}<g transform="translate(15 0)">${hearts}</g></svg>`;
 
-  $('cpuShelf').innerHTML = fox({ id: 'cpuFox', over: scarf }) + fox({ cls: 'small content', fur: '#f28c3c', under: ring });
-  $('gpuShelf').innerHTML = fox({ id: 'gpuFox', fur: '#e8622c', over: beanie }) + pumpkin;
+  const santa = `<g transform="matrix(-1 0 0 1 160 0)"><path d="M36 42C40 2 88 -8 122 4C136 9 143 22 143 36C133 23 127 25 124 42Z" fill="#c9302c"/>
+    <circle cx="143" cy="38" r="9" fill="#fff"/><path d="M31 36Q80 18 129 36L131 50Q80 33 29 50Z" fill="#fff"/></g>`;
+
+  // --- Seasons: December to 6 January, the rest of the winter, summer, October.
+  function seasonOf(d) {
+    const m = d.getMonth() + 1;
+    if (m === 12 || (m === 1 && d.getDate() <= 6)) return 'christmas';
+    if (m <= 2) return 'winter';
+    if (m >= 6 && m <= 8) return 'summer';
+    return m === 10 ? 'october' : 'plain';
+  }
+  // Behind the foxes: the moon and stars in the evening, snow in winter. Units are 1/100 of the shelf's height.
+  function scene(moon, snow) {
+    const stars = [[70, 12], [118, 40], [146, 8], [205, 14], [232, 44], [262, 10], [100, 62]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1 : 1.6}"/>`).join('');
+    const flakes = Array.from({ length: snow ? 12 : 0 }, (_, i) => {
+      return `<circle class="flake" cx="${8 + i * 24}" cy="${(i * 37) % 100}" r="${1.2 + (i % 3) * 0.5}"/>`;
+    }).join('');
+    return `<svg class="scene" viewBox="0 0 300 100" preserveAspectRatio="xMidYMid slice"><g class="night-only" fill="#f3e6c4">${stars}
+      ${moon ? '<path d="M172 14A17 17 0 1 0 186 42A14 14 0 1 1 172 14Z"/>' : ''}</g>${flakes}</svg>`;
+  }
+  let season;
+  function dress(now) {
+    if (now === season) return;
+    season = now;
+    const xmas = now === 'christmas', summer = now === 'summer', october = now === 'october', snow = xmas || now === 'winter';
+    $('cpuShelf').innerHTML = scene(false, snow)
+      + fox({ id: 'cpuFox', under: summer ? ring : '', hat: xmas ? santa : '', over: summer ? '' : scarf })
+      + fox({ cls: 'small content', fur: '#f28c3c', under: ring, hat: xmas ? santa : '' });
+    const second = fox({ id: 'gpuFox', cls: october ? 'small' : '', fur: '#e8622c', under: summer ? ring : '', hat: xmas ? santa : summer ? '' : beanie });
+    $('gpuShelf').innerHTML = scene(true, snow)
+      + (october ? pumpkin('', '', '#ffc04d') + second : second + pumpkin('small', xmas ? `<g transform="translate(15 6)">${santa}</g>` : ''));
+  }
+  dress(seasonOf(new Date()));
+
+  // --- Things the foxes do. Each is a class put on for a moment.
+  const foxes = () => [$('cpuFox'), $('gpuFox')];
+  const awake = (f) => !f.classList.contains('asleep');
+  function act(el, what, ms) {
+    if (el.classList.contains(what)) return;
+    el.classList.add(what);
+    setTimeout(() => el.classList.remove(what), ms);
+  }
+  const body = document.body.classList;
+  const busy = () => document.hidden || body.contains('stale') || body.contains('goodnight');
+  (function habit() {
+    setTimeout(habit, 8000 + Math.random() * 14000);
+    if (busy() || body.contains('playing')) return;
+    const all = [...document.querySelectorAll('.shelf svg:not(.scene)')].filter((f) => f.querySelector('.tail'));
+    const one = all[Math.floor(Math.random() * all.length)];
+    const pick = Math.random();
+    if (pick < 0.35) act(one, 'twitch', 1100);
+    else if (pick < 0.7 || !foxes().some(awake)) act(one, 'swish', 2500);
+    else { if (awake($('cpuFox'))) act($('cpuFox'), 'right', 2600); if (awake($('gpuFox'))) act($('gpuFox'), 'left', 2600); }
+  })();
+
+  (function blink() {
+    setTimeout(blink, 3000 + Math.random() * 5000);
+    if (!busy()) act(foxes()[Math.random() < 0.5 ? 0 : 1], 'blink', 300);
+  })();
+  setInterval(() => { if (!document.hidden) body.toggle('breath'); }, 1600);
+  // Snow drifts in small steps, six a second.
+  setInterval(() => {
+    if (document.hidden || body.contains('playing')) return;
+    document.querySelectorAll('.flake').forEach((f, i) => {
+      const y = +f.getAttribute('cy') + 1.1 + (i % 4) * 0.25;
+      f.setAttribute('cy', y > 103 ? -3 : y);
+    });
+  }, 160);
+
+  // Games. "low" is the slowest 1% of the last 30 seconds, so one bad hitch shows up in it at once.
+  let usual = null, wasBad = false, quietUntil = 0, nextHop = 0;
+  function react(game) {
+    if (!game) { usual = null; return; }
+    const now = Date.now();
+    if (usual == null) { usual = game.fps; wasBad = false; quietUntil = now + 20000; nextHop = now + 45000; return; }
+    const bad = game.low < game.fps * 0.35 || game.fps < usual * 0.55;
+    if (bad && !wasBad && now > quietUntil) { foxes().forEach((f) => act(f, 'wince', 900)); quietUntil = now + 20000; }
+    if (bad) nextHop = now + 45000;
+    else if (now > nextHop) { if (game.low > game.fps * 0.6) foxes().forEach((f) => act(f, 'hop', 1600)); nextHop = now + 45000; }
+    wasBad = bad;
+    usual = usual * 0.9 + game.fps * 0.1;
+  }
+
+  // Hello when you are back: once the panel fills the screen again, or soon after if it does not.
+  let greet = false;
+  function hello() {
+    if (!greet || document.hidden || body.contains('stale')) return;
+    greet = false;
+    body.remove('goodnight');
+    foxes().forEach((f) => { f.classList.remove('asleep'); act(f, 'waving', 3200); });
+    avg.cpuFox = avg.gpuFox = 30; // stay up for a bit
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) greet = true; else setTimeout(hello, 6500); });
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTimeout(hello, 900); });
 
   // Asleep when idle, awake when busy, sweating when hot. Load is smoothed so they don't nod on and off.
-  const avg = {};
   const HOT = { cpu: 85, gpu: 80 };
   function graph(id, temps, hot) {
     const y = (t) => 100 - Math.min(100, Math.max(30, t));
@@ -173,8 +330,28 @@
     c.toggle('asleep', !hot && a < (c.contains('asleep') ? 18 : 10));
   }
 
-  function show({ cpu, gpu, ram, game, history }) {
+  // Weather codes from open-meteo.com
+  const sky = (code, day) => code >= 95 ? '⛈️' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? '🌨️' : code >= 51 ? '🌧️' : code >= 45 ? '🌫️' : code === 3 ? '☁️' : code === 2 ? (day ? '⛅' : '☁️') : day ? '☀️' : '🌙';
+  const speed = (b) => { const mb = b / 1e6; return mb < 0.05 ? '0' : mb < 100 ? mb.toFixed(1) : mb.toFixed(0); };
+  let wasAway = false;
+
+  function show({ cpu, gpu, ram, game, history, net, weather, summary, away }) {
     last = Date.now();
+    if (away) { body.add('goodnight'); greet = true; }
+    else if (wasAway && !document.hidden) setTimeout(hello, 1500);
+    wasAway = !!away;
+    $('net').style.visibility = net ? '' : 'hidden';
+    if (net) { $('down').textContent = speed(net.down); $('up').textContent = speed(net.up); }
+    $('weather').textContent = weather ? `${sky(weather.code, weather.day)} ${Math.round(weather.temp)}°` : '';
+    body.toggle('ended', !!summary);
+    if (summary) {
+      const h = Math.floor(summary.minutes / 60);
+      $('sumName').textContent = summary.name;
+      $('sumTime').textContent = (h ? h + ' h ' : '') + (summary.minutes % 60) + ' min';
+      $('sumFps').textContent = num(summary.fps);
+      $('sumTemps').textContent = `${num(summary.cpu)}° / ${num(summary.gpu)}°`;
+    }
+    react(game);
     $('cpuTemp').textContent = num(cpu.temp);
     $('cpuTemp').className = cpu.temp >= HOT.cpu ? 'hot' : '';
     $('cpuPower').textContent = num(cpu.power);
@@ -216,6 +393,19 @@
   }
   setInterval(tick, 1000);
 
+  // Once a minute: season, evening, and a nudge of a few pixels so nothing burns into the screen.
+  const isNight = (h) => h >= 20 || h < 7;
+  let nudge = 0;
+  function minute() {
+    const d = new Date();
+    dress(seasonOf(d));
+    body.toggle('night', isNight(d.getHours()));
+    const [x, y] = [[0, 0], [2, 1], [3, 0], [2, -1], [0, -2], [-2, -1], [-3, 0], [-2, 1]][nudge++ % 8];
+    for (const el of document.querySelectorAll('header, main')) el.style.transform = `translate(${x}px,${y}px)`;
+  }
+  minute();
+  setInterval(minute, 60000);
+
   let es, lock, asking = false;
   function connect() {
     if (es) es.close();
@@ -240,7 +430,10 @@
   stayAwake();
 
   // Tap: full screen, locked to landscape. Browsers require a real tap for this.
-  document.addEventListener('click', async () => {
+  // Once it is full screen, a tap on a fox pets it.
+  document.addEventListener('click', async (e) => {
+    const petted = e.target.closest?.('.shelf svg:not(.scene)');
+    if (petted && document.fullscreenElement) { act(petted, 'happy', 2300); return; }
     try {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
       await screen.orientation.lock('landscape');

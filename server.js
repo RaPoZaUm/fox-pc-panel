@@ -76,7 +76,7 @@ function startFront() {
     let now;
     try { now = JSON.parse(line); } catch { return; }
     if ('pid' in now) front = now;
-    setAway(now.away);
+    setAway(now.away, now.sleep);
   });
   frontProc.on('error', (e) => console.error('foreground:', e.message));
   frontProc.on('close', () => { front = null; setTimeout(startFront, 5000); });
@@ -99,7 +99,49 @@ const readGame = () => fromHelper('/fps', (list) => {
   const row = current && rows.get(current.pid);
   if (!row) current = null;
   game = row ? { name: current.name, fps: row.fps, low: row.low, ms: row.ms } : null;
+  if (row) track(row);
 });
+
+// --- After a game closes: how long, how fast, how hot. Shown for a minute.
+const MIN_PLAYED = 60000;
+const sessions = new Map(); // pid -> totals so far
+let summary = null;
+function track(row) {
+  const now = Date.now();
+  const s = sessions.get(row.pid) || { played: 0, at: now, fps: 0, n: 0, cpu: null, gpu: null };
+  s.name = current.name;
+  s.played += Math.min(now - s.at, 60000); // loading screens count, a night asleep does not
+  s.at = now;
+  s.fps += row.fps;
+  s.n++;
+  if (sensors.temp) s.cpu = Math.max(s.cpu, sensors.temp);
+  if (gpu?.temp) s.gpu = Math.max(s.gpu, gpu.temp);
+  sessions.set(row.pid, s);
+}
+function endSessions() {
+  for (const [pid, s] of sessions) {
+    try { process.kill(pid, 0); continue; } catch (e) { if (e.code === 'EPERM') continue; } // signal 0 only asks: is it running?
+    sessions.delete(pid);
+    if (s.played >= MIN_PLAYED) summary = { name: s.name, minutes: Math.round(s.played / 60000), fps: s.fps / s.n, cpu: s.cpu, gpu: s.gpu, until: Date.now() + 60000 };
+  }
+  if (summary && Date.now() > summary.until) summary = null;
+}
+
+// --- Weather, if settings.json says where: { "weather": { "lat": 0.0, "lon": 0.0 } }
+let weather = null;
+async function readWeather() {
+  const { lat, lon } = settings.weather || {};
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  let next = 60000;
+  try {
+    // One decimal is about 10 km: enough for weather, and says no more than the town.
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(1)}&longitude=${lon.toFixed(1)}&current=temperature_2m,weather_code,is_day`, { signal: AbortSignal.timeout(10000) });
+    const c = (await r.json()).current;
+    weather = { temp: c.temperature_2m, code: c.weather_code, day: !!c.is_day, at: Date.now() };
+    next = 15 * 60000;
+  } catch (e) { console.error('weather:', e.message); }
+  setTimeout(readWeather, next);
+}
 
 // --- Phone: keep the USB tunnel alive, and open the panel when the phone appears
 const adb = (args, timeout, done) => execFile('adb', [...(PHONE ? ['-s', PHONE] : []), ...args], { windowsHide: true, timeout }, done);
@@ -136,14 +178,24 @@ function linkPhone() {
 }
 // The phone's screen follows the PC: off when it is locked or going to sleep, on when you are back.
 let away = false;
-function setAway(now) {
-  if (now === away) return;
+let goodnight = null;
+function screenOff() {
+  clearTimeout(goodnight);
+  goodnight = null;
+  adb(['shell', 'input keyevent KEYCODE_SLEEP'], 5000, () => {});
+}
+function setAway(now, sleeping) {
+  if (now === away) { if (sleeping && goodnight) screenOff(); return; }
   away = now;
   console.log(away ? 'PC locked or going to sleep: phone screen off' : 'PC in use again: phone screen on');
   clearTimeout(opening);
-  adb(['shell', away ? 'input keyevent KEYCODE_SLEEP' : 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'], 5000, () => {});
+  send(); // the foxes say goodnight first, except when Windows is about to sleep and there is no time
+  if (away) { if (sleeping) screenOff(); else goodnight = setTimeout(screenOff, 2800); return; }
+  clearTimeout(goodnight);
+  goodnight = null;
+  adb(['shell', 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'], 5000, () => {});
   // The panel normally reappears by itself; this opens it if it did not.
-  if (!away) opening = setTimeout(() => { fillScreen(); opening = setTimeout(openPanel, 7000); }, 3000);
+  opening = setTimeout(() => { fillScreen(); opening = setTimeout(openPanel, 7000); }, 3000);
 }
 // Locking the phone ends full screen, and landscape with it. Only a tap brings them back,
 // sent only if the panel is what the phone is showing (a hidden panel is not connected).
@@ -161,6 +213,11 @@ function openPanel() {
     'sleep 5',
     TAP,
   ].join('; ')], 20000, () => {});
+}
+
+let stats = null;
+function send() {
+  if (stats) for (const c of clients) c.write(`data: ${JSON.stringify({ ...stats, away })}\n\n`);
 }
 
 const server = http.createServer((req, res) => {
@@ -194,16 +251,21 @@ server.listen(PORT, '127.0.0.1', () => {
   fs.watchFile(path.join(__dirname, 'games.json'), loadGames);
   startFront();
   setInterval(readGame, 1000);
+  setInterval(endSessions, 2000);
+  readWeather();
   setInterval(() => {
-    const stats = {
+    stats = {
       cpu: { ...cpuLoad(), ...sensors },
       gpu: Date.now() - gpuAt < 5000 ? gpu : null,
       game,
+      summary,
+      weather: weather && Date.now() - weather.at < 2 * 3600000 ? weather : null,
+      net: front && { down: front.down, up: front.up },
       ram: { used: os.totalmem() - os.freemem(), total: os.totalmem() },
     };
     remember({ cpu: stats.cpu.temp, gpu: stats.gpu?.temp });
     stats.history = history;
-    for (const c of clients) c.write(`data: ${JSON.stringify(stats)}\n\n`);
+    send();
   }, 1000);
 });
 

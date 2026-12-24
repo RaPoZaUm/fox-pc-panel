@@ -1,6 +1,7 @@
 # Prints the window in front, once a second, as one JSON line:
-# { pid, exe, title, full, away }   full = borderless and covering its whole monitor
-# away = the PC is locked, or going to sleep. Sleep also sends { away: true } at once.
+# { pid, exe, title, full, away, down, up }   full = borderless and covering its whole monitor
+# down, up = network traffic in bytes per second
+# away = the PC is locked, or going to sleep. Sleep also sends { away: true, sleep: true } at once.
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type @'
 using System;
@@ -48,12 +49,34 @@ public static class Fg {
     sub.Callback = (context, type, setting) => {
       if (type == 4) { // about to sleep: hold Windows back briefly so the phone gets the message
         sleptAt = Environment.TickCount; asleep = true;
-        Console.WriteLine("{\"away\":true}");
+        Console.WriteLine("{\"away\":true,\"sleep\":true}");
         System.Threading.Thread.Sleep(1500);
       } else if (type == 7) asleep = false; // woken by a person, not by a background task
       return 0;
     };
     return PowerRegisterSuspendResumeNotification(2, ref sub, out handle);
+  }
+  // Traffic of the busiest adapter that leads to the internet. Not a sum: a VPN would count everything twice.
+  static readonly System.Collections.Generic.Dictionary<string, long[]> seen = new System.Collections.Generic.Dictionary<string, long[]>();
+  static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+  static double sampledAt;
+  public static long[] Net() {
+    var best = new long[2];
+    double now = clock.Elapsed.TotalSeconds, secs = now - sampledAt;
+    sampledAt = now;
+    try {
+      foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
+        if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || n.GetIPProperties().GatewayAddresses.Count == 0) continue;
+        var s = n.GetIPStatistics();
+        long[] old;
+        if (seen.TryGetValue(n.Id, out old)) {
+          long down = (long)((s.BytesReceived - old[0]) / secs), up = (long)((s.BytesSent - old[1]) / secs);
+          if (down >= 0 && up >= 0 && down + up > best[0] + best[1]) best = new[] { down, up };
+        }
+        seen[n.Id] = new[] { s.BytesReceived, s.BytesSent };
+      }
+    } catch (System.Net.NetworkInformation.NetworkInformationException) { }
+    return best;
   }
   public static bool Away() {
     if (asleep) { // in case the wake message never comes, input well after going to sleep counts too
@@ -71,6 +94,7 @@ while ($true) {
   $id = [uint32]0
   [void][Fg]::GetWindowThreadProcessId($h, [ref]$id)
   $exe = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
-  [Console]::WriteLine((@{ pid = $id; exe = $exe; title = [Fg]::Title($h); full = [Fg]::Full($h); away = [Fg]::Away() } | ConvertTo-Json -Compress))
+  $net = [Fg]::Net()
+  [Console]::WriteLine((@{ pid = $id; exe = $exe; title = [Fg]::Title($h); full = [Fg]::Full($h); away = [Fg]::Away(); down = $net[0]; up = $net[1] } | ConvertTo-Json -Compress))
   Start-Sleep -Seconds 1
 }
