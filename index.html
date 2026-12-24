@@ -301,8 +301,8 @@
     foxes().forEach((f) => { f.classList.remove('asleep'); act(f, 'waving', 3200); });
     avg.cpuFox = avg.gpuFox = 30; // stay up for a bit
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) greet = true; else setTimeout(hello, 6500); });
-  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTimeout(hello, 900); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) greet = true; else setTimeout(hello, 8500); });
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTimeout(hello, 4200); }); // after Android's "how to exit" message
 
   // Asleep when idle, awake when busy, sweating when hot. Load is smoothed so they don't nod on and off.
   const HOT = { cpu: 85, gpu: 80 };
