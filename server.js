@@ -1,0 +1,212 @@
+// PC stats panel: serves index.html and streams live stats once a second.
+// Usage: node server.js   (no dependencies)
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const readline = require('readline');
+const { spawn, execFile } = require('child_process');
+
+const PORT = 8770;
+// settings.json is optional and stays on this PC: { "serial": "..." } picks the phone when several are connected.
+let settings = {};
+try { settings = JSON.parse(fs.readFileSync(path.join(__dirname, 'settings.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error('settings.json:', e.message); }
+const PHONE = process.env.PANEL_SERIAL || settings.serial;
+const GPU_FIELDS = ['temperature.gpu', 'utilization.gpu', 'memory.used', 'memory.total', 'power.draw', 'power.limit'];
+
+// --- GPU: one long-running nvidia-smi, restarted if it exits
+let gpu = null;
+let gpuAt = 0;
+let smi = null;
+function startGpu() {
+  smi = spawn('nvidia-smi', [`--query-gpu=${GPU_FIELDS}`, '--format=csv,noheader,nounits', '--loop=1'], { windowsHide: true });
+  readline.createInterface({ input: smi.stdout }).on('line', (line) => {
+    const v = line.split(',').map((s) => (Number.isFinite(parseFloat(s)) ? parseFloat(s) : null));
+    if (v.length !== GPU_FIELDS.length) return;
+    const [temp, load, memUsed, memTotal, power, powerLimit] = v;
+    gpu = { temp, load, memUsed, memTotal, power, powerLimit };
+    gpuAt = Date.now();
+  });
+  smi.on('error', (e) => console.error('nvidia-smi:', e.message));
+  smi.on('close', () => setTimeout(startGpu, 5000));
+}
+
+// --- CPU: load per thread from the change in tick counts
+let lastCpu = os.cpus();
+function cpuLoad() {
+  const now = os.cpus();
+  let busyAll = 0;
+  let totalAll = 0;
+  const threads = now.map((c, i) => {
+    const sum = (t) => t.user + t.nice + t.sys + t.idle + t.irq;
+    const total = sum(c.times) - sum(lastCpu[i].times);
+    const busy = total - (c.times.idle - lastCpu[i].times.idle);
+    busyAll += busy;
+    totalAll += total;
+    return total > 0 ? Math.round((100 * busy) / total) : 0;
+  });
+  lastCpu = now;
+  return { load: totalAll > 0 ? Math.round((100 * busyAll) / totalAll) : 0, threads };
+}
+
+// --- Admin helper (admin/helper.js): CPU sensors and frame rates
+function fromHelper(route, done) {
+  const req = http.get(`http://127.0.0.1:8771${route}`, { timeout: 3000 }, (res) => {
+    let body = '';
+    res.setEncoding('utf8');
+    res.on('data', (d) => { body += d; });
+    res.on('end', () => {
+      let data = null;
+      try { data = JSON.parse(body); } catch {}
+      done(data);
+    });
+  });
+  req.on('timeout', () => req.destroy()).on('error', () => done(null));
+}
+
+let sensors = {};
+const readSensors = () => fromHelper('/sensors', (s) => { sensors = s || {}; });
+
+// --- Game: the full-screen app in front, matched to its frame rate
+let front = null;
+let frontProc = null;
+function startFront() {
+  frontProc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'foreground.ps1')], { windowsHide: true });
+  readline.createInterface({ input: frontProc.stdout }).on('line', (line) => {
+    let now;
+    try { now = JSON.parse(line); } catch { return; }
+    if ('pid' in now) front = now;
+    setAway(now.away);
+  });
+  frontProc.on('error', (e) => console.error('foreground:', e.message));
+  frontProc.on('close', () => { front = null; setTimeout(startFront, 5000); });
+}
+
+let games = { names: {}, ignore: [] };
+function loadGames() {
+  try { games = { ...games, ...JSON.parse(fs.readFileSync(path.join(__dirname, 'games.json'), 'utf8')) }; } catch (e) { console.error('games.json:', e.message); }
+}
+
+let current = null; // the game being shown; kept while it draws, even if you click another window
+let game = null;
+const readGame = () => fromHelper('/fps', (list) => {
+  const rows = new Map((list || []).map((r) => [r.pid, r]));
+  const exe = (front?.exe || '').toLowerCase();
+  const named = games.names[exe];
+  if (front && rows.has(front.pid) && !games.ignore.includes(exe) && (front.full || named)) {
+    current = { pid: front.pid, name: named || front.title.trim() || front.exe };
+  }
+  const row = current && rows.get(current.pid);
+  if (!row) current = null;
+  game = row ? { name: current.name, fps: row.fps, low: row.low, ms: row.ms } : null;
+});
+
+// --- Phone: keep the USB tunnel alive, and open the panel when the phone appears
+const adb = (args, timeout, done) => execFile('adb', [...(PHONE ? ['-s', PHONE] : []), ...args], { windowsHide: true, timeout }, done);
+const clients = new Set();
+
+// --- Temperature history: 5 minutes, one point per 5 seconds. Averaging hides the CPU's constant little jumps.
+const history = { cpu: [], gpu: [] };
+const bucket = { cpu: [], gpu: [] };
+let seconds = 0;
+function remember(temps) {
+  const full = ++seconds % 5 === 0;
+  for (const k of ['cpu', 'gpu']) {
+    if (Number.isFinite(temps[k])) bucket[k].push(temps[k]);
+    if (!full) continue;
+    const b = bucket[k];
+    history[k].push(b.length ? Math.round((10 * b.reduce((x, y) => x + y, 0)) / b.length) / 10 : null);
+    if (history[k].length > 60) history[k].shift();
+    bucket[k] = [];
+  }
+}
+
+let linked = null;
+let opening = null;
+function linkPhone() {
+  adb(['reverse', `tcp:${PORT}`, `tcp:${PORT}`], 4000, (err) => {
+    if (linked === !err) return;
+    linked = !err;
+    console.log(linked ? 'Phone linked over USB' : 'Phone not connected, retrying...');
+    clearTimeout(opening);
+    // A panel that is still open reconnects by itself, so give it time first.
+    if (linked && away) adb(['shell', 'input keyevent KEYCODE_SLEEP'], 5000, () => {});
+    else if (linked) opening = setTimeout(openPanel, 10000);
+  });
+}
+// The phone's screen follows the PC: off when it is locked or going to sleep, on when you are back.
+let away = false;
+function setAway(now) {
+  if (now === away) return;
+  away = now;
+  console.log(away ? 'PC locked or going to sleep: phone screen off' : 'PC in use again: phone screen on');
+  clearTimeout(opening);
+  adb(['shell', away ? 'input keyevent KEYCODE_SLEEP' : 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'], 5000, () => {});
+  // The panel normally reappears by itself; this opens it if it did not.
+  if (!away) opening = setTimeout(() => { fillScreen(); opening = setTimeout(openPanel, 7000); }, 3000);
+}
+// Locking the phone ends full screen, and landscape with it. Only a tap brings them back,
+// sent only if the panel is what the phone is showing (a hidden panel is not connected).
+const TAP = 'dumpsys window | grep mCurrentFocus | grep -q com.android.chrome && input tap 540 1000';
+function fillScreen() {
+  if ([...clients].some((c) => c.onPhone)) adb(['shell', TAP], 5000, () => {});
+}
+function openPanel() {
+  if (away || [...clients].some((c) => c.onPhone)) return;
+  console.log('Opening the panel on the phone');
+  // The tap makes it full screen, and is only sent if Chrome really is in front.
+  adb(['shell', [
+    'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard', 'sleep 1',
+    `am start -a android.intent.action.VIEW -d http://localhost:${PORT}/ --es com.android.browser.application_id pcpanel com.android.chrome`,
+    'sleep 5',
+    TAP,
+  ].join('; ')], 20000, () => {});
+}
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    res.write('retry: 2000\n\n');
+    res.onPhone = /Android/.test(req.headers['user-agent'] || '');
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+  } else if (req.url === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
+  } else {
+    res.writeHead(404).end();
+  }
+});
+
+server.on('error', (e) => {
+  console.error(e.message);
+  process.exit(1);
+});
+
+// Loopback only: reachable from this PC and, through adb, the phone.
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Panel at http://localhost:${PORT}`);
+  startGpu();
+  linkPhone();
+  setInterval(linkPhone, 5000);
+  setInterval(readSensors, 1000);
+  loadGames();
+  fs.watchFile(path.join(__dirname, 'games.json'), loadGames);
+  startFront();
+  setInterval(readGame, 1000);
+  setInterval(() => {
+    const stats = {
+      cpu: { ...cpuLoad(), ...sensors },
+      gpu: Date.now() - gpuAt < 5000 ? gpu : null,
+      game,
+      ram: { used: os.totalmem() - os.freemem(), total: os.totalmem() },
+    };
+    remember({ cpu: stats.cpu.temp, gpu: stats.gpu?.temp });
+    stats.history = history;
+    for (const c of clients) c.write(`data: ${JSON.stringify(stats)}\n\n`);
+  }, 1000);
+});
+
+process.on('exit', () => { smi?.kill(); frontProc?.kill(); });
+process.on('SIGINT', () => process.exit());
+process.on('SIGTERM', () => process.exit());

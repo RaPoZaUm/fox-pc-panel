@@ -1,0 +1,13 @@
+{
+  "names": {
+    "example-game": "Name to show instead (listed apps also count as games when windowed)"
+  },
+  "ignore": [
+    "explorer", "dwm", "wallpaper32", "wallpaper64", "ui32", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "lockapp", "applicationframehost",
+    "chrome", "msedge", "msedgewebview2", "firefox", "brave", "opera", "vivaldi",
+    "claude", "code", "windowsterminal", "devenv", "discord", "slack", "teams", "ms-teams", "spotify",
+    "steam", "steamwebhelper", "epicgameslauncher", "eadesktop", "battle.net", "galaxyclient",
+    "vlc", "mpc-hc64", "mpv", "netflix", "obs64", "parsecd", "nvidia app", "nvidia overlay",
+    "powerpnt", "winword", "excel", "outlook", "librehardwaremonitor"
+  ]
+}

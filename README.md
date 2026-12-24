@@ -1,0 +1,48 @@
+# Fox PC Panel
+
+An old Android phone, plugged into the PC over USB, that shows live PC stats: CPU and GPU load, temperatures with a 5-minute graph, RAM, VRAM, power, and the frame rate of the game you are playing. The screen is themed around plush foxes that fall asleep when the PC is idle and start sweating when it runs hot.
+
+**Only one setup has been used:** Windows 11, an NVIDIA GPU, an AMD CPU (the CPU sensor names in `admin/sensors.ps1` are AMD ones), and a Moto G6 Plus running Android 9. Other hardware may need changes.
+
+## What you need
+
+- Windows 11 and an Android phone with USB debugging turned on
+- [Node.js](https://nodejs.org) installed in `C:\Program Files\nodejs` (no npm packages are used)
+- `adb` (Android platform-tools) on your PATH
+- `nvidia-smi` (comes with the NVIDIA driver) on your PATH
+- Chrome on the phone
+- Two tools that `install.ps1` expects to find in the WinGet packages folder (`%LOCALAPPDATA%\Microsoft\WinGet\Packages`):
+  - LibreHardwareMonitor: `winget install LibreHardwareMonitor.LibreHardwareMonitor` (only its DLLs are used, for CPU temperature and power)
+  - Intel PresentMon console: `winget install Intel.PresentMon.Console` (frame times; the installer refuses to continue unless it is signed by Intel)
+
+## Setup
+
+1. Connect the phone by USB and accept the debugging prompt.
+2. Run `install.ps1` in PowerShell. It asks for admin rights once, then:
+   - copies `admin/helper.js`, `admin/sensors.ps1`, PresentMon and the LibreHardwareMonitor DLLs to `C:\Program Files\PC Panel`
+   - registers two tasks that start at sign-in: **PC Panel Helper** (admin, no window) and **PC Panel** (normal rights, runs `server.js` from this folder, no window)
+   - starts the helper
+3. Sign out and in again (or start the **PC Panel** task) and the panel opens on the phone by itself.
+
+Run `install.ps1` again after changing anything in `admin/`.
+
+## Configuration
+
+- `settings.json` (optional, never committed): `{"serial": "<adb serial>"}` picks the phone when several are connected. Copy `settings.example.json` and put your serial in it (`adb devices` lists it). The `PANEL_SERIAL` environment variable works too.
+- `games.json`: `names` maps a program name to the name shown; `ignore` lists programs that are never treated as a game. It is reloaded when it changes.
+
+## How it works
+
+- `server.js` listens on `127.0.0.1:8770` only. Once a second it collects GPU stats (a long-running `nvidia-smi`), CPU load, RAM and the foreground window (`foreground.ps1`), and streams them to the page as Server-Sent Events.
+- `index.html` is the page shown in Chrome on the phone. It keeps the screen awake and goes full-screen landscape on tap.
+- The server drives the phone with `adb`: `adb reverse` so the phone can reach the server through USB, wake the screen, open Chrome on the panel, tap to go full screen, and turn the screen off when the PC is locked or going to sleep (and back on afterwards).
+- `admin/helper.js` is the only part with admin rights. It listens on `127.0.0.1:8771` with read-only GETs (`/fps`, `/sensors`): frame times from PresentMon and CPU temperature/power from LibreHardwareMonitor.
+- A program counts as a game when it is full-screen and in front (or listed in `games.json`), and PresentMon reports frames for it.
+
+## Uninstall
+
+Run `uninstall.ps1`. It asks for admin rights, removes both scheduled tasks, stops the processes on ports 8770/8771 and deletes `C:\Program Files\PC Panel`.
+
+## Licence
+
+No licence has been added yet.
