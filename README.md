@@ -1,8 +1,8 @@
 # Fox PC Panel
 
-An old Android phone, plugged into the PC over USB, that shows live PC stats: CPU and GPU load, temperatures with a 5-minute graph, RAM, VRAM, power, and the frame rate of the game you are playing. The screen is themed around plush foxes that fall asleep when the PC is idle and start sweating when it runs hot.
+An old Android phone, plugged into the PC over USB, that shows live PC stats: CPU and GPU load, temperatures with a 5-minute graph, RAM, VRAM, power, and the frame rate of the game you are playing. The screen is themed around plush foxes: one big fox sits between the CPU and GPU numbers. It falls asleep when both are idle, looks at whichever is busier, and sweats and leans away when one runs hot.
 
-It also shows network speed, optional weather, and a one-minute summary after each game (time played, average FPS, peak CPU and GPU temperature). The foxes blink, twitch and look at each other, put on headphones for games, wince at stutters, say goodnight when the PC locks and wave when you are back. Tap one to pet it. They dress for Christmas, winter, summer and October, and the panel dims from 20:00 to 7:00.
+It also shows network speed, optional weather, and a one-minute summary after each game (time played, average FPS, peak CPU and GPU temperature). The fox blinks, twitches its ears, puts on headphones for games, winces at stutters, says goodnight when the PC locks and waves when you are back. Tap it to pet it. A different fox takes a turn each day, with a pumpkin fox for all of October. There are hats for Christmas, snow in winter and swim rings in summer, and the panel dims from 20:00 to 7:00.
 
 **Only one setup has been used:** Windows 11, an NVIDIA GPU, an AMD CPU (the CPU sensor names in `admin/sensors.ps1` are AMD ones), and a Moto G6 Plus running Android 9. Other hardware may need changes.
 

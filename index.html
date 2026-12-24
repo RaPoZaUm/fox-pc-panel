@@ -29,30 +29,33 @@
   #weather { margin-right:1em; }
   #gameName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 
-  main { display:grid; grid-template-columns:1fr 1fr; min-height:0; }
-  section { position:relative; padding:calc(1.4*var(--u)) calc(4*var(--u)) 0; min-width:0; overflow:hidden; }
-  section + section { border-left:1px solid var(--line); }
+  main { display:grid; min-height:0; }
+  section { min-width:0; overflow:hidden; }
   .cpu { --c:var(--cpu); } .gpu { --c:var(--gpu); }
-  h2 { font-size:calc(2.8*var(--u)); font-weight:500; line-height:1.1; color:var(--c); }
-  .big { display:flex; justify-content:space-between; font-size:calc(10*var(--u)); font-weight:400; line-height:1.05; white-space:nowrap; }
-  .big small { font-size:.4em; color:var(--dim); }
   .hot { color:var(--hot); }
   .sub { font-size:calc(2.7*var(--u)); color:var(--dim); margin-top:calc(1*var(--u)); }
 
   /* Last 5 minutes of temperature, 30 to 100 degrees: a furry hill that turns red above the hot limit. */
-  .graph { display:block; width:100%; height:calc(6.6*var(--u)); margin-top:calc(.6*var(--u)); overflow:visible; }
+  .graph { display:block; width:100%; height:calc(6*var(--u)); margin-top:calc(1*var(--u)); overflow:visible; }
   .graph path, .graph line { fill:none; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
   .graph .limit { stroke:var(--dim); stroke-width:1; stroke-dasharray:3 5; opacity:.5; }
   .graph .base { stroke:var(--line); stroke-width:1; }
   .graph .edge { stroke:var(--cream); }
 
-  .shelf { position:absolute; inset:auto 0 0; height:calc(16.6*var(--u)); display:flex; align-items:flex-end; justify-content:space-between;
-           padding:0 calc(4*var(--u)) calc(1.2*var(--u)); }
-  .shelf::after { content:""; position:absolute; inset:auto 0 0; height:calc(1.2*var(--u)); background:#e9dccb; }
-  .shelf svg { z-index:1; } .shelf::after { z-index:2; }
-  .shelf svg { height:calc(15*var(--u)); overflow:visible; }
-  .shelf svg.scene { position:absolute; inset:0; width:100%; height:100%; z-index:0; overflow:hidden; }
-  .shelf svg.small { height:calc(10.8*var(--u)); }
+  /* One fox in the middle, CPU and GPU on either side. */
+  main { grid-template-columns:1fr calc(34*var(--u)) 1fr; position:relative; }
+  main::after { content:""; position:absolute; inset:auto 0 0; height:calc(1.2*var(--u)); background:#e9dccb; }
+  main section { z-index:1; padding:calc(1.2*var(--u)) calc(4*var(--u)) 0; }
+  main .cpu { padding-right:calc(2.5*var(--u)); } main .gpu { padding-left:calc(2.5*var(--u)); }
+  .row { display:flex; justify-content:space-between; align-items:baseline; font-size:calc(9.2*var(--u)); line-height:1.02; white-space:nowrap; }
+  .row small { font-size:.4em; color:var(--dim); } .row em { font-style:normal; font-size:calc(2.9*var(--u)); color:var(--dim); }
+  .row em.name { color:var(--c); font-weight:500; }
+  .gpu .row { flex-direction:row-reverse; } .gpu .sub { text-align:right; }
+  .shelf { position:relative; display:flex; align-items:flex-end; justify-content:center; padding-bottom:calc(1.2*var(--u)); min-width:0; }
+  .shelf svg { height:calc(33*var(--u)); overflow:visible; z-index:1; }
+  .scene { position:absolute; inset:0; width:100%; height:100%; }
+  .leanleft { transform:rotate(-5deg); } .leanright { transform:rotate(5deg); }
+  .shelf svg { transition:transform .8s; }
 
   /* Fox moods */
   .shut, .zzz, .sweat, .phones { display:none; }
@@ -74,8 +77,8 @@
   .eyes { transition:transform .4s; } .head { transform-origin:80px 112px; transition:transform .5s; }
   .twitch .ears > .ear { animation:twitch .5s 2; }
   .swish .tail { animation:swish 1.2s ease-in-out 2; }
-  .left .eyes { transform:translateX(-7px); } .left .head { transform:rotate(-3deg); }
-  .right .eyes { transform:translateX(7px); } .right .head { transform:rotate(3deg); }
+  .seesleft .eyes, .left .eyes { transform:translateX(-7px); } .seesleft .head, .left .head { transform:rotate(-3deg); }
+  .seesright .eyes, .right .eyes { transform:translateX(7px); } .seesright .head, .right .head { transform:rotate(3deg); }
   @keyframes twitch { 40% { transform:rotate(-14deg); } }
   @keyframes swish { 30% { transform:rotate(9deg); } 70% { transform:rotate(-6deg); } }
   @keyframes drop { 0% { transform:translateY(-60px); opacity:0; } 70% { transform:translateY(5px); opacity:1; } }
@@ -101,7 +104,7 @@
   .happy .open, .wince .open, .goodnight .open { display:none; }
   .happy .shut, .wince .shut, .goodnight .shut, .goodnight .zzz { display:inline; }
   .shelf .happy .zzz { display:none; }
-  .goodnight .shelf svg:not(.scene) { transform:scale(1.05,.88); transition:transform 1.2s; }
+  .goodnight .shelf svg { transform:scale(1.05,.88); transition:transform 1.2s; }
   .goodnight .head { transform:translateY(12px) rotate(-5deg); transition-duration:1.2s; }
   .goodnight section > :not(.shelf), .goodnight header { opacity:.15; transition:opacity 1.5s; }
 
@@ -110,16 +113,17 @@
   .night::after { opacity:.38; }
   .night .night-only { display:inline; }
 
-  /* Snow stays on the shelf, and stops while you play. */
+  /* Snow keeps clear of the numbers, and stops while you play. */
   .flake { fill:#fff; opacity:.75; }
   .playing .flake { display:none; }
   @media (prefers-reduced-motion:reduce) { *, ::after { animation:none !important; transition:none !important; } .flake, .hearts { display:none !important; } }
 
   .stale main, .stale #game, .stale .stat { opacity:.25; }
   @media (orientation:portrait) {
-    :root { --u:min(1.8vw,1vh); }
-    main { grid-template-columns:1fr; grid-template-rows:1fr 1fr; }
-    section + section { border-left:0; border-top:1px solid var(--line); }
+    :root { --u:min(1.4vw,1vh); }
+    main { grid-template:auto 1fr / 1fr 1fr; }
+    .shelf { grid-area:2 / 1 / 3 / 3; }
+    .scene { display:none; }
   }
 </style>
 </head>
@@ -143,19 +147,19 @@
   <div><span>Peak</span><b id="sumTemps"></b></div>
 </header>
 <main>
+  <svg class="scene" id="scene" viewBox="0 0 100 44" preserveAspectRatio="none"></svg>
   <section class="cpu">
-    <h2>CPU</h2>
-    <div class="big"><div><span id="cpuLoad">--</span><small>%</small></div><div><span id="cpuTemp">--</span><small>°C</small></div></div>
+    <div class="row"><div><span id="cpuLoad">--</span><small>%</small></div><em class="name">CPU</em></div>
+    <div class="row"><div><span id="cpuTemp">--</span><small>°C</small></div><em><span id="cpuPower">--</span> W</em></div>
     <svg class="graph" id="cpuGraph" viewBox="0 0 59 70" preserveAspectRatio="none"></svg>
-    <div class="sub">Busiest core <span id="cpuPeak">--</span>% &nbsp;·&nbsp; <span id="cpuPower">--</span> W</div>
-    <div class="shelf" id="cpuShelf"></div>
+    <div class="sub">Busiest core <span id="cpuPeak">--</span>%</div>
   </section>
+  <div class="shelf" id="shelf"></div>
   <section class="gpu">
-    <h2>GPU</h2>
-    <div class="big"><div><span id="gpuLoad">--</span><small>%</small></div><div><span id="gpuTemp">--</span><small>°C</small></div></div>
+    <div class="row"><div><span id="gpuLoad">--</span><small>%</small></div><em class="name">GPU</em></div>
+    <div class="row"><div><span id="gpuTemp">--</span><small>°C</small></div><em><span id="power">--</span> W</em></div>
     <svg class="graph" id="gpuGraph" viewBox="0 0 59 70" preserveAspectRatio="none"></svg>
-    <div class="sub"><span id="vram">--</span> GB memory &nbsp;·&nbsp; <span id="power">--</span> W</div>
-    <div class="shelf" id="gpuShelf"></div>
+    <div class="sub"><span id="vram">--</span> GB memory</div>
   </section>
 </main>
 <script>
@@ -164,7 +168,7 @@
   let last = 0;
   const avg = {}; // smoothed load per fox
 
-  // --- The foxes. Each is drawn from the same parts, with its own outfit.
+  // --- The foxes take turns, one a day. Each is drawn from the same parts, with its own outfit.
   const pair = (s) => s + `<g transform="matrix(-1 0 0 1 160 0)">${s}</g>`;
   const hearts = `<g class="hearts" fill="#ff7d8a">${[[152, 68], [172, 44], [152, 20]].map(([x, y]) => `<path d="M${x} ${y}c-5-9-17-4-13 5c2 5 8 9 13 13c5-4 11-8 13-13c4-9-8-14-13-5Z"/>`).join('')}</g>`;
   const fox = ({ id = '', cls = '', fur = '#ee7a35', under = '', hat = '', over = '' }) => `
@@ -200,14 +204,22 @@
     <path d="M32 36Q80 20 128 36L130 49Q80 34 30 49Z" fill="#8fb3c9"/>`;
   const ring = `<path d="M28 134Q80 112 132 134Q142 152 122 160Q80 172 38 160Q18 152 28 134Z" fill="#fff"/>
     <g fill="#4f86b8"><circle cx="40" cy="144" r="5"/><circle cx="60" cy="152" r="4"/><circle cx="80" cy="144" r="5"/><circle cx="101" cy="153" r="4"/><circle cx="120" cy="144" r="5"/></g>`;
-  const pumpkin = (cls, hat = '', glow = '') => `<svg class="${cls}" viewBox="0 0 190 170">
-    ${hat ? '' : '<path d="M86 40Q84 14 98 6L108 12Q100 22 106 40Z" fill="#b9a36c"/>'}
-    <path d="M34 62L26 10L78 40Z M156 62L164 10L112 40Z" fill="#8a4a2a"/><path d="M41 48L37 26L58 38Z M149 48L153 26L132 38Z" fill="#c98a62"/>
+  // The pumpkin fox is a different shape, but has the same moving parts, so it can do everything the others do.
+  const both = (p) => p + `<g transform="matrix(-1 0 0 1 190 0)">${p}</g>`;
+  const pumpkin = `<svg id="fox" viewBox="0 0 190 170">
+    <g class="arm"><path d="M34 132Q8 130 -4 110" fill="none" stroke="#b5673c" stroke-width="17" stroke-linecap="round"/><circle cx="-6" cy="106" r="10" fill="#8a4a2a"/></g>
+    <path d="M86 40Q84 14 98 6L108 12Q100 22 106 40Z" fill="#b9a36c"/>
+    <g class="ears">${both('<g class="ear"><path d="M34 62L26 10L78 40Z" fill="#8a4a2a"/><path d="M41 48L37 26L58 38Z" fill="#c98a62"/></g>')}</g>
     <ellipse cx="95" cy="103" rx="88" ry="67" fill="#b5673c"/>
     <path d="M58 42Q24 100 58 164M132 42Q166 100 132 164" fill="none" stroke="#935029" stroke-width="4"/>
-    <path d="M95 134C50 112 40 92 52 78C66 64 88 72 95 86C102 72 124 64 138 78C150 92 140 112 95 134Z" fill="${glow || '#e6d8bf'}"/>
-    <g fill="none" stroke="#2b1a14" stroke-width="4" stroke-linecap="round"><path d="M62 88Q70 80 78 88M112 88Q120 80 128 88"/></g>
-    <path d="M87 100H103L95 109Z" fill="#2b1a14"/>${hat}<g transform="translate(15 0)">${hearts}</g></svg>`;
+    <g class="head"><path d="M95 144C44 118 32 94 46 78C62 62 88 70 95 86C102 70 128 62 144 78C158 94 146 118 95 144Z" fill="#ffc04d"/>
+      ${both('<circle class="blush" cx="56" cy="104" r="7" fill="#f08a45" opacity=".6"/>')}
+      <g class="eyes"><g class="open">${both('<circle cx="70" cy="92" r="6.5" fill="#2b1a14"/><circle cx="72" cy="90" r="2" fill="#fff"/>')}</g></g>
+      <g class="shut" fill="none" stroke="#2b1a14" stroke-width="4" stroke-linecap="round">${both('<path d="M62 92Q70 100 78 92"/>')}</g>
+      <path d="M87 104H103L95 113Z" fill="#2b1a14"/><path d="M86 119Q90.500 125 95 119Q99.500 125 104 119" fill="none" stroke="#2b1a14" stroke-width="2.500" stroke-linecap="round"/></g>
+    <g class="phones"><path d="M10 92C2 -8 188 -8 180 92" fill="none" stroke="#4d5560" stroke-width="8"/>${both('<rect x="-3" y="76" width="20" height="40" rx="9" fill="#77838f"/>')}</g>
+    <g transform="translate(28 4)"><path class="sweat" d="M136 34C144 46 146 50 146 54A9 9 0 0 1 128 54C128 50 130 46 136 34Z" fill="#a9d8ee"/>
+      <g class="zzz" fill="#bfa48c" font-size="24" font-weight="700"><text x="140" y="42">z</text><text x="154" y="20" font-size="32">z</text></g>${hearts}</g></svg>`;
 
   const santa = `<g transform="matrix(-1 0 0 1 160 0)"><path d="M36 42C40 2 88 -8 122 4C136 9 143 22 143 36C133 23 127 25 124 42Z" fill="#c9302c"/>
     <circle cx="143" cy="38" r="9" fill="#fff"/><path d="M31 36Q80 18 129 36L131 50Q80 33 29 50Z" fill="#fff"/></g>`;
@@ -220,31 +232,30 @@
     if (m >= 6 && m <= 8) return 'summer';
     return m === 10 ? 'october' : 'plain';
   }
-  // Behind the foxes: the moon and stars in the evening, snow in winter. Units are 1/100 of the shelf's height.
-  function scene(moon, snow) {
-    const stars = [[70, 12], [118, 40], [146, 8], [205, 14], [232, 44], [262, 10], [100, 62]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1 : 1.6}"/>`).join('');
-    const flakes = Array.from({ length: snow ? 12 : 0 }, (_, i) => {
-      return `<circle class="flake" cx="${8 + i * 24}" cy="${(i * 37) % 100}" r="${1.2 + (i % 3) * 0.5}"/>`;
+  // Behind the fox: moon and stars in the evening, snow in winter. The sides only below the numbers.
+  function scene(snow) {
+    const stars = [[37, 5], [44, 9], [50, 4], [56, 8], [6, 38], [15, 41], [26, 37], [74, 40], [86, 37], [95, 41]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 0.22 : 0.34}"/>`).join('');
+    const flakes = !snow ? '' : [36, 41, 46, 51, 56, 61, 65, 5, 14, 23, 30, 71, 79, 88, 96].map((x, i) => {
+      const top = i < 7 ? 0 : 34;
+      return `<circle class="flake" data-top="${top}" cx="${x}" cy="${top + ((i * 17) % (44 - top))}" r="${0.26 + (i % 3) * 0.11}"/>`;
     }).join('');
-    return `<svg class="scene" viewBox="0 0 300 100" preserveAspectRatio="xMidYMid slice"><g class="night-only" fill="#f3e6c4">${stars}
-      ${moon ? '<path d="M172 14A17 17 0 1 0 186 42A14 14 0 1 1 172 14Z"/>' : ''}</g>${flakes}</svg>`;
+    return `<g class="night-only" fill="#f3e6c4">${stars}<path d="M63 2.5A3.5 3.5 0 1 0 66 8.2A2.9 2.9 0 1 1 63 2.5Z"/></g>${flakes}`;
   }
   let season;
   function dress(now) {
-    if (now === season) return;
-    season = now;
-    const xmas = now === 'christmas', summer = now === 'summer', october = now === 'october', snow = xmas || now === 'winter';
-    $('cpuShelf').innerHTML = scene(false, snow)
-      + fox({ id: 'cpuFox', under: summer ? ring : '', hat: xmas ? santa : '', over: summer ? '' : scarf })
-      + fox({ cls: 'small content', fur: '#f28c3c', under: ring, hat: xmas ? santa : '' });
-    const second = fox({ id: 'gpuFox', cls: october ? 'small' : '', fur: '#e8622c', under: summer ? ring : '', hat: xmas ? santa : summer ? '' : beanie });
-    $('gpuShelf').innerHTML = scene(true, snow)
-      + (october ? pumpkin('', '', '#ffc04d') + second : second + pumpkin('small', xmas ? `<g transform="translate(15 6)">${santa}</g>` : ''));
+    // A different fox each day; the pumpkin has October to itself.
+    const d = new Date(), day = Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % 3;
+    if (season === now + day) return;
+    season = now + day;
+    const xmas = now === 'christmas', summer = now === 'summer';
+    const today = [{ over: scarf }, { fur: '#e8622c', hat: beanie }, { fur: '#f28c3c', under: ring }][summer ? 2 : day];
+    $('scene').innerHTML = scene(xmas || now === 'winter');
+    $('shelf').innerHTML = now === 'october' ? pumpkin : fox({ id: 'fox', ...today, ...(xmas ? { hat: santa } : {}) });
   }
   dress(seasonOf(new Date()));
 
   // --- Things the foxes do. Each is a class put on for a moment.
-  const foxes = () => [$('cpuFox'), $('gpuFox')];
+  const foxes = () => [$('fox')];
   const awake = (f) => !f.classList.contains('asleep');
   function act(el, what, ms) {
     if (el.classList.contains(what)) return;
@@ -256,25 +267,24 @@
   (function habit() {
     setTimeout(habit, 8000 + Math.random() * 14000);
     if (busy() || body.contains('playing')) return;
-    const all = [...document.querySelectorAll('.shelf svg:not(.scene)')].filter((f) => f.querySelector('.tail'));
-    const one = all[Math.floor(Math.random() * all.length)];
+    const one = $('fox');
     const pick = Math.random();
     if (pick < 0.35) act(one, 'twitch', 1100);
     else if (pick < 0.7 || !foxes().some(awake)) act(one, 'swish', 2500);
-    else { if (awake($('cpuFox'))) act($('cpuFox'), 'right', 2600); if (awake($('gpuFox'))) act($('gpuFox'), 'left', 2600); }
+    else act($('fox'), Math.random() < 0.5 ? 'left' : 'right', 2600);
   })();
 
   (function blink() {
     setTimeout(blink, 3000 + Math.random() * 5000);
-    if (!busy()) act(foxes()[Math.random() < 0.5 ? 0 : 1], 'blink', 300);
+    if (!busy()) act($('fox'), 'blink', 300);
   })();
   setInterval(() => { if (!document.hidden) body.toggle('breath'); }, 1600);
   // Snow drifts in small steps, six a second.
   setInterval(() => {
     if (document.hidden || body.contains('playing')) return;
     document.querySelectorAll('.flake').forEach((f, i) => {
-      const y = +f.getAttribute('cy') + 1.1 + (i % 4) * 0.25;
-      f.setAttribute('cy', y > 103 ? -3 : y);
+      const y = +f.getAttribute('cy') + 0.4 + (i % 4) * 0.1;
+      f.setAttribute('cy', y > 43 ? f.dataset.top : y);
     });
   }, 160);
 
@@ -299,7 +309,7 @@
     greet = false;
     body.remove('goodnight');
     foxes().forEach((f) => { f.classList.remove('asleep'); act(f, 'waving', 3200); });
-    avg.cpuFox = avg.gpuFox = 30; // stay up for a bit
+    avg.cpu = avg.gpu = 30; // stay up for a bit
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) greet = true; else setTimeout(hello, 8500); });
   document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTimeout(hello, 4200); }); // after Android's "how to exit" message
@@ -323,11 +333,17 @@
       + lines.map((l) => `<path d="${l.d}L${l.to} 70L${l.from} 70Z" style="fill:url(#${id}Fur)"/><path class="edge" d="${l.d}"/>`).join('');
   }
 
-  function mood(id, load, hot) {
-    const a = (avg[id] = avg[id] == null ? load : avg[id] * 0.85 + load * 0.15);
-    const c = $(id).classList;
-    c.toggle('toasty', hot);
-    c.toggle('asleep', !hot && a < (c.contains('asleep') ? 18 : 10));
+  // One fox speaks for both: asleep only when both are idle, looks at the busier side, leans away from a hot one.
+  function mood(load, hot) {
+    for (const k of ['cpu', 'gpu']) avg[k] = avg[k] == null ? load[k] : avg[k] * 0.85 + load[k] * 0.15;
+    const c = $('fox').classList, any = hot.cpu || hot.gpu, most = Math.max(avg.cpu, avg.gpu);
+    c.toggle('toasty', any);
+    c.toggle('asleep', !any && most < (c.contains('asleep') ? 18 : 10));
+    c.toggle('leanright', hot.cpu && !hot.gpu);
+    c.toggle('leanleft', hot.gpu && !hot.cpu);
+    const diff = c.contains('asleep') ? 0 : avg.gpu - avg.cpu;
+    c.toggle('seesleft', diff < -25);
+    c.toggle('seesright', diff > 25);
   }
 
   // Weather codes from open-meteo.com
@@ -373,8 +389,7 @@
       $('ms').textContent = num(game.ms, 1);
     }
 
-    mood('cpuFox', cpu.load, cpu.temp >= HOT.cpu);
-    mood('gpuFox', g.load || 0, g.temp >= HOT.gpu);
+    mood({ cpu: cpu.load, gpu: g.load || 0 }, { cpu: cpu.temp >= HOT.cpu, gpu: g.temp >= HOT.gpu });
     if (history) { graph('cpuGraph', history.cpu, HOT.cpu); graph('gpuGraph', history.gpu, HOT.gpu); }
 
     const gb = 1024 ** 3;
@@ -432,7 +447,7 @@
   // Tap: full screen, locked to landscape. Browsers require a real tap for this.
   // Once it is full screen, a tap on a fox pets it.
   document.addEventListener('click', async (e) => {
-    const petted = e.target.closest?.('.shelf svg:not(.scene)');
+    const petted = e.target.closest?.('.shelf svg');
     if (petted && document.fullscreenElement) { act(petted, 'happy', 2300); return; }
     try {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
