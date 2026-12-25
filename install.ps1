@@ -21,9 +21,10 @@ try {
   $sig = Get-AuthenticodeSignature $pm
   if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Intel Corporation') { throw 'PresentMon is not signed by Intel' }
 
-  # Stop the previous version, if any. Only this helper uses port 8771.
+  # Stop the previous version, if any. Only the panel uses ports 8770 and 8771.
+  Stop-ScheduledTask 'PC Panel' -ErrorAction SilentlyContinue
   Stop-ScheduledTask 'PC Panel Helper' -ErrorAction SilentlyContinue
-  Get-NetTCPConnection -LocalPort 8771 -State Listen -ErrorAction SilentlyContinue |
+  Get-NetTCPConnection -LocalPort 8770, 8771 -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Process -Id $_.OwningProcess } | Where-Object Name -eq 'node' | Stop-Process -Force
   Start-Sleep 2
 
@@ -33,7 +34,12 @@ try {
 
   $settings = @{ ExecutionTimeLimit = [TimeSpan]::Zero; AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true
                  MultipleInstances = 'IgnoreNew'; RestartCount = 3; RestartInterval = [TimeSpan]::FromMinutes(1) }
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
+  # At sign-in, and again every 2 minutes in case something closed it (a Node.js update does).
+  # IgnoreNew above makes the repeat do nothing while the program is still running.
+  $trigger = @(
+    New-ScheduledTaskTrigger -AtLogOn -User $User
+    New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)
+  )
   Register-ScheduledTask 'PC Panel Helper' -Force -Trigger $trigger -Settings (New-ScheduledTaskSettingsSet @settings) `
     -Description 'CPU sensors and frame rates for the phone panel (admin part)' `
     -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType S4U -RunLevel Highest) `
@@ -43,5 +49,6 @@ try {
     -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited) `
     -Action (New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$node`" `"$PSScriptRoot\server.js`"" -WorkingDirectory $PSScriptRoot) | Out-Null
   Start-ScheduledTask 'PC Panel Helper'
+  Start-ScheduledTask 'PC Panel'
   'Installed'
 } catch { "FAILED: $_" } finally { if ($Log) { Stop-Transcript | Out-Null } }

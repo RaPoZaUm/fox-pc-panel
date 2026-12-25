@@ -23,8 +23,9 @@ It also shows network speed, optional weather, and a one-minute summary after ea
 2. Run `install.ps1` in PowerShell. It asks for admin rights once, then:
    - copies `admin/helper.js`, `admin/sensors.ps1`, PresentMon and the LibreHardwareMonitor DLLs to `C:\Program Files\PC Panel`
    - registers two tasks that start at sign-in: **PC Panel Helper** (admin, no window) and **PC Panel** (normal rights, runs `server.js` from this folder, no window)
-   - starts the helper
-3. Sign out and in again (or start the **PC Panel** task) and the panel opens on the phone by itself.
+   - starts both, and the panel opens on the phone by itself
+
+Windows checks both tasks every 2 minutes and starts them again if something closed them, such as a Node.js update. To keep the panel off, disable both tasks in Task Scheduler.
 
 Run `install.ps1` again after changing anything in `admin/`.
 
