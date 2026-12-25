@@ -1,4 +1,5 @@
 {
   "serial": "YOUR_ADB_SERIAL",
-  "weather": { "lat": 0.0, "lon": 0.0 }
+  "weather": { "lat": 0.0, "lon": 0.0 },
+  "headsets": ["Part of your headset's name"]
 }

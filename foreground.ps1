@@ -1,13 +1,37 @@
 # Prints the window in front, once a second, as one JSON line:
-# { pid, exe, title, full, away, down, up }   full = borderless and covering its whole monitor
+# { pid, exe, title, full, away, down, up, sound }   full = borderless and covering its whole monitor
 # down, up = network traffic in bytes per second
+# sound = name of the default sound output, or null
 # away = the PC is locked, or going to sleep. Sleep also sends { away: true, sleep: true } at once.
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevices { void EnumAudioEndpoints(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IDevice device); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDevice { void Activate(); [PreserveSig] int OpenPropertyStore(int access, out IProps props); }
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IProps { void GetCount(); void GetAt(); [PreserveSig] int GetValue(ref PROPKEY key, out PROPVAR value); }
+[StructLayout(LayoutKind.Sequential)] struct PROPKEY { public Guid Id; public int Pid; }
+[StructLayout(LayoutKind.Sequential)] struct PROPVAR { public short Type; public short A, B, C; public IntPtr Text; public IntPtr D; }
 public static class Fg {
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVAR v);
+  static IDevices devices;
+  public static string Sound() {
+    IDevice device = null; IProps props = null;
+    try {
+      if (devices == null) devices = (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")));
+      if (devices.GetDefaultAudioEndpoint(0, 0, out device) != 0 || device.OpenPropertyStore(0, out props) != 0) return null;
+      var name = new PROPKEY { Id = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), Pid = 14 };
+      PROPVAR v;
+      if (props.GetValue(ref name, out v) != 0) return null;
+      try { return v.Type == 31 ? Marshal.PtrToStringUni(v.Text) : null; } finally { PropVariantClear(ref v); }
+    } catch (Exception) { devices = null; return null; }
+    finally { if (props != null) Marshal.ReleaseComObject(props); if (device != null) Marshal.ReleaseComObject(device); }
+  }
+
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int Size; public RECT Monitor; public RECT Work; public uint Flags; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -95,6 +119,6 @@ while ($true) {
   [void][Fg]::GetWindowThreadProcessId($h, [ref]$id)
   $exe = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
   $net = [Fg]::Net()
-  [Console]::WriteLine((@{ pid = $id; exe = $exe; title = [Fg]::Title($h); full = [Fg]::Full($h); away = [Fg]::Away(); down = $net[0]; up = $net[1] } | ConvertTo-Json -Compress))
+  [Console]::WriteLine((@{ pid = $id; exe = $exe; title = [Fg]::Title($h); full = [Fg]::Full($h); away = [Fg]::Away(); down = $net[0]; up = $net[1]; sound = [Fg]::Sound() } | ConvertTo-Json -Compress))
   Start-Sleep -Seconds 1
 }

@@ -82,6 +82,11 @@ function startFront() {
   frontProc.on('close', () => { front = null; setTimeout(startFront, 5000); });
 }
 
+// The fox wears a headset or watches a small screen, depending on where Windows plays sound.
+// Windows calls most headsets plain speakers, so they are told apart by name.
+const HEADSETS = ['headset', 'headphone', 'earphone', 'earbuds', 'airpods', 'fones', ...(settings.headsets || [])].map((s) => s.toLowerCase());
+const soundTo = (name) => !name ? null : HEADSETS.some((h) => name.toLowerCase().includes(h)) ? 'headset' : 'speakers';
+
 let games = { names: {}, ignore: [] };
 function loadGames() {
   try { games = { ...games, ...JSON.parse(fs.readFileSync(path.join(__dirname, 'games.json'), 'utf8')) }; } catch (e) { console.error('games.json:', e.message); }
@@ -261,6 +266,7 @@ server.listen(PORT, '127.0.0.1', () => {
       summary,
       weather: weather && Date.now() - weather.at < 2 * 3600000 ? weather : null,
       net: front && { down: front.down, up: front.up },
+      sound: soundTo(front?.sound),
       ram: { used: os.totalmem() - os.freemem(), total: os.totalmem() },
     };
     remember({ cpu: stats.cpu.temp, gpu: stats.gpu?.temp });
