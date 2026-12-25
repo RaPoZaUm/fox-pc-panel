@@ -32,9 +32,11 @@ keepRunning('presentmon', path.join(__dirname, 'presentmon.exe'), [
   if (!col) {
     const find = (name) => v.findIndex((h) => h.trim().toLowerCase() === name);
     const c = { exe: find('application'), pid: find('processid'), chain: find('swapchainaddress'), ms: find('msbetweenpresents') };
-    if (Object.values(c).every((i) => i >= 0)) col = c;
+    if (Object.values(c).every((i) => i >= 0)) col = { ...c, count: v.length };
     return;
   }
+  // A program name with commas in it spreads over several columns: put it back together.
+  if (v.length > col.count) v.splice(col.exe, v.length - col.count + 1, v.slice(col.exe, col.exe + v.length - col.count + 1).join(','));
   const ms = parseFloat(v[col.ms]);
   if (!(ms > 0)) return;
   const key = `${v[col.pid]}:${v[col.chain]}`;
@@ -82,7 +84,11 @@ function summary() {
   return [...byPid.values()];
 }
 
+// Answer only requests addressed to this PC by its own name. Otherwise a website could point
+// its own name at 127.0.0.1 and read this from the browser (DNS rebinding).
+const HOSTS = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
 http.createServer((req, res) => {
+  if (!HOSTS.includes(req.headers.host)) return res.writeHead(403).end();
   const reply = {
     '/fps': summary,
     '/sensors': () => (Date.now() - sensorsAt < 5000 ? sensors : {}),

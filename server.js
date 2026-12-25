@@ -50,22 +50,27 @@ function cpuLoad() {
 }
 
 // --- Admin helper (admin/helper.js): CPU sensors and frame rates
+// Its answers are checked, not trusted: another program could be using its port.
 function fromHelper(route, done) {
-  const req = http.get(`http://127.0.0.1:8771${route}`, { timeout: 3000 }, (res) => {
+  const req = http.get(`http://127.0.0.1:8771${route}`, { signal: AbortSignal.timeout(3000) }, (res) => {
     let body = '';
     res.setEncoding('utf8');
-    res.on('data', (d) => { body += d; });
+    res.on('data', (d) => { body += d; if (body.length > 1e6) res.destroy(); });
+    res.on('error', () => done(null));
     res.on('end', () => {
       let data = null;
       try { data = JSON.parse(body); } catch {}
       done(data);
     });
   });
-  req.on('timeout', () => req.destroy()).on('error', () => done(null));
+  req.on('error', () => done(null));
 }
 
 let sensors = {};
-const readSensors = () => fromHelper('/sensors', (s) => { sensors = s || {}; });
+const readSensors = () => fromHelper('/sensors', (s) => {
+  sensors = {};
+  for (const k of ['temp', 'power']) if (Number.isFinite(s?.[k])) sensors[k] = s[k];
+});
 
 // --- Game: the full-screen app in front, matched to its frame rate
 let front = null;
@@ -95,9 +100,10 @@ function loadGames() {
 let current = null; // the game being shown; kept while it draws, even if you click another window
 let game = null;
 const readGame = () => fromHelper('/fps', (list) => {
-  const rows = new Map((list || []).map((r) => [r.pid, r]));
+  const valid = (Array.isArray(list) ? list : []).filter((r) => r && [r.pid, r.fps, r.low, r.ms].every(Number.isFinite));
+  const rows = new Map(valid.map((r) => [r.pid, r]));
   const exe = (front?.exe || '').toLowerCase();
-  const named = games.names[exe];
+  const named = Object.hasOwn(games.names, exe) && games.names[exe];
   if (front && rows.has(front.pid) && !games.ignore.includes(exe) && (front.full || named)) {
     current = { pid: front.pid, name: named || front.title.trim() || front.exe };
   }
@@ -222,18 +228,34 @@ function openPanel() {
 
 let stats = null;
 function send() {
-  if (stats) for (const c of clients) c.write(`data: ${JSON.stringify({ ...stats, away })}\n\n`);
+  if (!stats) return;
+  const line = `data: ${JSON.stringify({ ...stats, away })}\n\n`;
+  for (const c of clients) {
+    if (c.writableLength > 1e6) c.destroy(); // connected, but not reading
+    else c.write(line);
+  }
 }
 
+// Answer only requests addressed to this PC by its own name. Otherwise a website could point
+// its own name at 127.0.0.1 and read this from the browser (DNS rebinding).
+const HOSTS = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
+// Other sites cannot connect either: their page would be taken for the phone's. They may only link to the panel.
+function welcome({ url, headers: h }) {
+  if (!HOSTS.includes(h.host) || (h.origin && !HOSTS.some((host) => h.origin === `http://${host}`))) return false;
+  return !['cross-site', 'same-site'].includes(h['sec-fetch-site']) || (url === '/' && h['sec-fetch-mode'] === 'navigate');
+}
+const MAX_CLIENTS = 10;
 const server = http.createServer((req, res) => {
+  if (!welcome(req)) return res.writeHead(403).end();
   if (req.url === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     res.write('retry: 2000\n\n');
     res.onPhone = /Android/.test(req.headers['user-agent'] || '');
+    if (clients.size >= MAX_CLIENTS) [...clients][0].destroy(); // the oldest makes room
     clients.add(res);
     req.on('close', () => clients.delete(res));
   } else if (req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'" });
     fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
   } else {
     res.writeHead(404).end();

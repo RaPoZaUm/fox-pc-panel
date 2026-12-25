@@ -18,19 +18,27 @@ try {
   $lhm = (Get-ChildItem $Packages -Directory -Filter 'LibreHardwareMonitor.LibreHardwareMonitor*')[0].FullName
   $pm = Join-Path (Get-ChildItem $Packages -Directory -Filter 'Intel.PresentMon.Console*')[0].FullName 'presentmon.exe'
   if (-not (Test-Path $node)) { throw "Node.js not found at $node" }
-  $sig = Get-AuthenticodeSignature $pm
+
+  # Copy to a folder only admins can change, and check the copy there: the originals could be swapped after a check.
+  $new = Join-Path $dest 'new'
+  if (Test-Path $new) { Remove-Item $new -Recurse -Force }
+  New-Item -ItemType Directory "$new\lib" -Force | Out-Null
+  Copy-Item "$PSScriptRoot\admin\helper.js", "$PSScriptRoot\admin\sensors.ps1", $pm $new
+  Copy-Item "$lhm\*.dll" "$new\lib"
+  $sig = Get-AuthenticodeSignature "$new\presentmon.exe"
   if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Intel Corporation') { throw 'PresentMon is not signed by Intel' }
 
-  # Stop the previous version, if any. Only the panel uses ports 8770 and 8771.
+  # Stop the previous version, if any, and keep the 2-minute check from starting it again meanwhile.
+  # Only the panel uses ports 8770 and 8771.
+  'PC Panel', 'PC Panel Helper' | ForEach-Object { Disable-ScheduledTask $_ -ErrorAction SilentlyContinue | Out-Null }
   Stop-ScheduledTask 'PC Panel' -ErrorAction SilentlyContinue
   Stop-ScheduledTask 'PC Panel Helper' -ErrorAction SilentlyContinue
   Get-NetTCPConnection -LocalPort 8770, 8771 -State Listen -ErrorAction SilentlyContinue |
     ForEach-Object { Get-Process -Id $_.OwningProcess } | Where-Object Name -eq 'node' | Stop-Process -Force
   Start-Sleep 2
 
-  New-Item -ItemType Directory "$dest\lib" -Force | Out-Null
-  Copy-Item "$PSScriptRoot\admin\helper.js", "$PSScriptRoot\admin\sensors.ps1", $pm $dest -Force
-  Copy-Item "$lhm\*.dll" "$dest\lib" -Force
+  if (Test-Path "$dest\lib") { Remove-Item "$dest\lib" -Recurse -Force } # no leftovers from older versions
+  Move-Item "$new\*" $dest -Force
 
   $settings = @{ ExecutionTimeLimit = [TimeSpan]::Zero; AllowStartIfOnBatteries = $true; DontStopIfGoingOnBatteries = $true
                  MultipleInstances = 'IgnoreNew'; RestartCount = 3; RestartInterval = [TimeSpan]::FromMinutes(1) }
@@ -51,4 +59,10 @@ try {
   Start-ScheduledTask 'PC Panel Helper'
   Start-ScheduledTask 'PC Panel'
   'Installed'
-} catch { "FAILED: $_" } finally { if ($Log) { Stop-Transcript | Out-Null } }
+} catch {
+  "FAILED: $_"
+  'PC Panel', 'PC Panel Helper' | ForEach-Object { Enable-ScheduledTask $_ -ErrorAction SilentlyContinue | Out-Null }
+} finally {
+  if ($new -and (Test-Path $new)) { Remove-Item $new -Recurse -Force -ErrorAction SilentlyContinue }
+  if ($Log) { Stop-Transcript | Out-Null }
+}
