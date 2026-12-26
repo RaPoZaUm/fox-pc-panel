@@ -1,20 +1,23 @@
 # Sets up the PC panel to start at sign-in. Asks for admin rights once.
-#   PC Panel Helper  admin rights, runs from C:\Program Files\PC Panel, no window
+#   PC Panel Helper  Windows' system account, runs from C:\Program Files\PC Panel, no window
 #   PC Panel         normal rights, runs server.js from this folder, no window
 # Run again after changing anything in the admin folder.
 param([string]$User = "$env:USERDOMAIN\$env:USERNAME", [string]$Packages = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages", [string]$Log)
 $ErrorActionPreference = 'Stop'
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
-  $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -User `"$User`" -Packages `"$Packages`""
-  if ($Log) { $a += " -Log `"$Log`"" }
-  Start-Process powershell.exe -ArgumentList $a -Verb RunAs -WindowStyle Hidden -Wait
+  $q = { param($s) '"' + ($s -replace '(\\+)$', '$1$1') + '"' } # a \ right before the closing quote has to be doubled
+  $a = "-NoProfile -ExecutionPolicy Bypass -File $(& $q $PSCommandPath) -User $(& $q $User) -Packages $(& $q $Packages)"
+  if ($Log) { $a += " -Log $(& $q $Log)" }
+  Start-Process (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $a -Verb RunAs -WindowStyle Hidden -Wait
   return
 }
 if ($Log) { Start-Transcript $Log | Out-Null }
 try {
-  $dest = Join-Path $env:ProgramFiles 'PC Panel'
-  $node = Join-Path $env:ProgramFiles 'nodejs\node.exe'
+  # Asked from Windows, not read from $env:, which any program running as you can change.
+  $programs = [Environment]::GetFolderPath('ProgramFiles')
+  $dest = Join-Path $programs 'PC Panel'
+  $node = Join-Path $programs 'nodejs\node.exe'
   $lhm = (Get-ChildItem $Packages -Directory -Filter 'LibreHardwareMonitor.LibreHardwareMonitor*')[0].FullName
   $pm = Join-Path (Get-ChildItem $Packages -Directory -Filter 'Intel.PresentMon.Console*')[0].FullName 'presentmon.exe'
   if (-not (Test-Path $node)) { throw "Node.js not found at $node" }
@@ -48,14 +51,16 @@ try {
     New-ScheduledTaskTrigger -AtLogOn -User $User
     New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)
   )
+  # The helper runs as the system account (S-1-5-18), not as you with admin rights: it would then take your
+  # environment variables, and through one like NODE_OPTIONS any program could run its own code as admin.
   Register-ScheduledTask 'PC Panel Helper' -Force -Trigger $trigger -Settings (New-ScheduledTaskSettingsSet @settings) `
     -Description 'CPU sensors and frame rates for the phone panel (admin part)' `
-    -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType S4U -RunLevel Highest) `
+    -Principal (New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest) `
     -Action (New-ScheduledTaskAction -Execute $node -Argument "`"$dest\helper.js`"" -WorkingDirectory $dest) | Out-Null
   Register-ScheduledTask 'PC Panel' -Force -Trigger $trigger -Settings (New-ScheduledTaskSettingsSet @settings) `
     -Description 'Stats panel shown on the phone over USB' `
     -Principal (New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited) `
-    -Action (New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument "--headless `"$node`" `"$PSScriptRoot\server.js`"" -WorkingDirectory $PSScriptRoot) | Out-Null
+    -Action (New-ScheduledTaskAction -Execute (Join-Path ([Environment]::SystemDirectory) 'conhost.exe') -Argument "--headless `"$node`" `"$PSScriptRoot\server.js`"" -WorkingDirectory $PSScriptRoot) | Out-Null
   Start-ScheduledTask 'PC Panel Helper'
   Start-ScheduledTask 'PC Panel'
   'Installed'

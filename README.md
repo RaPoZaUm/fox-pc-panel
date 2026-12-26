@@ -28,7 +28,7 @@ It also shows network speed, optional weather, and a one-minute summary after ea
 1. Connect the phone by USB and accept the debugging prompt.
 2. Run `install.ps1` in PowerShell. It asks for admin rights once, then:
    - copies `admin/helper.js`, `admin/sensors.ps1`, PresentMon and the LibreHardwareMonitor DLLs to `C:\Program Files\PC Panel`
-   - registers two tasks that start at sign-in: **PC Panel Helper** (admin, no window) and **PC Panel** (normal rights, runs `server.js` from this folder, no window)
+   - registers two tasks that start at sign-in: **PC Panel Helper** (Windows' system account, no window) and **PC Panel** (normal rights, runs `server.js` from this folder, no window)
    - starts both, and the panel opens on the phone by itself
 
 Windows checks both tasks every 2 minutes and starts them again if something closed them, such as a Node.js update. To keep the panel off, disable both tasks in Task Scheduler.
@@ -37,7 +37,7 @@ Run `install.ps1` again after changing anything in `admin/`.
 
 ### Before you install: what runs with admin rights
 
-The helper needs admin rights to read CPU sensors and frame times. The installer checks that PresentMon is signed by Intel, but **the main LibreHardwareMonitor DLL is not signed, so it cannot be checked the same way**. It is copied from your WinGet packages folder, which any program running under your account can change, and then runs with admin rights. The same goes for this project's own folder: `install.ps1` and `admin/` are only as safe as the programs that can write there. Install LibreHardwareMonitor from WinGet yourself, and only run `install.ps1` on a PC you trust. After that, the copy in `C:\Program Files\PC Panel` can only be changed with admin rights.
+The helper needs admin rights to read CPU sensors and frame times. It runs as Windows' system account rather than yours, so programs running under your account cannot influence it through environment variables. The installer checks that PresentMon is signed by Intel, but **the main LibreHardwareMonitor DLL is not signed, so it cannot be checked the same way**. It is copied from your WinGet packages folder, which any program running under your account can change, and then runs with admin rights. The same goes for this project's own folder: `install.ps1` and `admin/` are only as safe as the programs that can write there. Install LibreHardwareMonitor from WinGet yourself, and only run `install.ps1` on a PC you trust. After that, the copy in `C:\Program Files\PC Panel` can only be changed with admin rights.
 
 ## Configuration
 
