@@ -176,8 +176,14 @@ function remember(temps) {
 
 let linked = null;
 let opening = null;
+let linking = false;
+// The first adb command after a restart also starts adb's background server, which can take several
+// seconds. Stopping the command too early stops that server too, so every retry would fail the same way.
 function linkPhone() {
-  adb(['reverse', `tcp:${PORT}`, `tcp:${PORT}`], 4000, (err) => {
+  if (linking) return;
+  linking = true;
+  adb(['reverse', `tcp:${PORT}`, `tcp:${PORT}`], 30000, (err) => {
+    linking = false;
     if (linked === !err) return;
     linked = !err;
     console.log(linked ? 'Phone linked over USB' : 'Phone not connected, retrying...');
